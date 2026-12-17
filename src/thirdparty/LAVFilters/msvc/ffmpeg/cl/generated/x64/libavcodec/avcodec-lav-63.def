@@ -188,6 +188,7 @@ EXPORTS
     avpriv_mpeg4audio_get_config2
     avpriv_mpegaudio_decode_header
     avpriv_mpegaudio_decode_header2
+    avpriv_parser_full_picture
     avpriv_pix_fmt_find
     avpriv_split_xiph_headers
     avpriv_tak_parse_streaminfo

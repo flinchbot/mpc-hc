@@ -170,4 +170,5 @@ EXPORTS
     avpriv_update_cur_dts
     ff_rm_reorder_sipr_data
     ff_sipr_subpk_size
-    ff_vorbis_comment
+    ff_vorbis_comment_read
+    ff_vorbis_comment_read_stream
