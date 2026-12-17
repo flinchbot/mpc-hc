@@ -31,6 +31,7 @@
 #include "NullRenderers.h"
 #include "PathUtils.h"
 #include "SyncAllocatorPresenter.h"
+#include "../VideoRenderers/MPCVRAllocatorPresenter.h"
 #include "mplayerc.h"
 #include "sanear/src/Factory.h"
 #include "../src/thirdparty/MpcAudioRenderer/MpcAudioRenderer.h"
@@ -175,7 +176,7 @@ bool CFGManager::CheckBytes(HANDLE hFile, CString chkbytes)
         LARGE_INTEGER offset;
         offset.QuadPart = _ttoi64(offsetstr);
         if (offset.QuadPart < 0) {
-            offset.QuadPart = size.QuadPart - offset.QuadPart;
+            offset.QuadPart = size.QuadPart + offset.QuadPart;
         }
         SetFilePointerEx(hFile, offset, &offset, FILE_BEGIN);
 
@@ -1690,7 +1691,7 @@ STDMETHODIMP_(size_t) CFGManager::GetCount()
     return m_deadends.GetCount();
 }
 
-STDMETHODIMP CFGManager::GetDeadEnd(int iIndex, CAtlList<CStringW>& path, CAtlList<CMediaType>& mts)
+STDMETHODIMP CFGManager::GetDeadEnd(int iIndex, std::list<CStringW>& path, std::list<CMediaType>& mts)
 {
     CAutoLock cAutoLock(this);
 
@@ -1698,8 +1699,8 @@ STDMETHODIMP CFGManager::GetDeadEnd(int iIndex, CAtlList<CStringW>& path, CAtlLi
         return E_FAIL;
     }
 
-    path.RemoveAll();
-    mts.RemoveAll();
+    path.clear();
+    mts.clear();
 
     POSITION pos = m_deadends[iIndex]->GetHeadPosition();
     while (pos) {
@@ -1707,10 +1708,13 @@ STDMETHODIMP CFGManager::GetDeadEnd(int iIndex, CAtlList<CStringW>& path, CAtlLi
 
         CStringW str;
         str.Format(L"%s::%s", p.filter.GetString(), p.pin.GetString());
-        path.AddTail(str);
+        path.push_back(str);
     }
 
-    mts.AddTailList(&m_deadends[iIndex]->mts);
+    const auto& deadEndMts = m_deadends[iIndex]->mts;
+    for (POSITION posMt = deadEndMts.GetHeadPosition(); posMt;) {
+        mts.push_back(deadEndMts.GetNext(posMt));
+    }
 
     return S_OK;
 }
@@ -3000,7 +3004,8 @@ CFGManagerPlayer::CFGManagerPlayer(LPCWSTR pClassName, LPCWSTR pInputFileURL, HW
                 }
                 break;
             case VIDRNDT_DS_MPCVR:
-                if (!m_bIsCapture) {
+                // MPCVR before 0.11.3 crashes kswdmcap.ax in capture with some devices, see IsSafeForCapture
+                if (!m_bIsCapture || DSObjects::CMPCVRAllocatorPresenter::IsSafeForCapture()) {
                     m_transform.AddTail(DEBUG_NEW CFGFilterVideoRenderer(m_hWnd, CLSID_MPCVRAllocatorPresenter, StrRes(IDS_PPAGE_OUTPUT_MPCVR), renderer_merit));
                 } else if (IsCLSIDRegistered(CLSID_EnhancedVideoRenderer)) {
                     m_transform.AddTail(DEBUG_NEW CFGFilterVideoRenderer(m_hWnd, CLSID_EVRAllocatorPresenter, StrRes(IDS_PPAGE_OUTPUT_EVR_CUSTOM), renderer_merit));
