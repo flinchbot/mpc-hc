@@ -24,6 +24,7 @@ CMPCThemeMenu::CMPCThemeMenu()
 
 CMPCThemeMenu::~CMPCThemeMenu()
 {
+    std::vector<CMPCThemeMenu*> menusToDelete;
     {
         std::lock_guard<std::mutex> guard(liveItemsMutex);
         liveMenus.erase(this);
@@ -31,24 +32,42 @@ CMPCThemeMenu::~CMPCThemeMenu()
             //a pointer not in liveItems was overwritten by someone else; leak it rather than crash
             if (liveItems.erase(allocatedItems[i])) {
                 delete allocatedItems[i];
+            } else {
+                TRACE(L"~CMPCThemeMenu %p: allocatedItems[%u] was overwritten with %p\n", this, i, allocatedItems[i]);
+            }
+        }
+        for (u_int i = 0; i < allocatedMenus.size(); i++) {
+            //a pointer not in liveMenus was overwritten by someone else; leak it rather than crash
+            if (liveMenus.erase(allocatedMenus[i])) {
+                menusToDelete.push_back(allocatedMenus[i]);
+            } else {
+                TRACE(L"~CMPCThemeMenu %p: allocatedMenus[%u] was overwritten with %p\n", this, i, allocatedMenus[i]);
             }
         }
     }
     allocatedItems.clear();
-
-    for (u_int i = 0; i < allocatedMenus.size(); i++) {
-        allocatedMenus[i]->Detach();
-        delete allocatedMenus[i];
-    }
     allocatedMenus.clear();
+
+    //deleted outside the lock; deleting one of these re-enters this destructor, which locks liveItemsMutex itself
+    for (u_int i = 0; i < menusToDelete.size(); i++) {
+        menusToDelete[i]->Detach();
+        delete menusToDelete[i];
+    }
 }
 
-int CMPCThemeMenu::FindDamagedItem()
+int CMPCThemeMenu::FindDamagedItem(CStringW& desc)
 {
     std::lock_guard<std::mutex> guard(liveItemsMutex);
     for (auto menu : liveMenus) {
         for (u_int i = 0; i < menu->allocatedItems.size(); i++) {
             if (!liveItems.count(menu->allocatedItems[i])) {
+                desc.Format(L"allocatedItems[%u] of %u = %p", i, u_int(menu->allocatedItems.size()), menu->allocatedItems[i]);
+                return i;
+            }
+        }
+        for (u_int i = 0; i < menu->allocatedMenus.size(); i++) {
+            if (!liveMenus.count(menu->allocatedMenus[i])) {
+                desc.Format(L"allocatedMenus[%u] of %u = %p", i, u_int(menu->allocatedMenus.size()), menu->allocatedMenus[i]);
                 return i;
             }
         }
